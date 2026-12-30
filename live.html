@@ -126,13 +126,54 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
   var est = document.getElementById("estado");
   function log(t) { if (DEBUG) est.textContent = t; }
 
-  // Equipos por defecto: nombre en pantalla, color de franja y palabras que cuentan.
-  var EQUIPOS_BASE = [
-    { n: "REAL MADRID", col: "#FEBE10", alias: ["real madrid", "real", "madrid", "rm"] },
-    { n: "BARÇA", col: "#A50044", alias: ["barca", "barcelona", "barsa", "fcb"] },
+  // Catálogo: nombre en pantalla, color de franja y palabras que cuentan como voto (sin tildes, en minúscula).
+  // Sirve para las dos listas y para `!equipos …`: si el nombre está aquí, toma su color y sus apodos.
+  var CATALOGO = [
+    // Clubes
+    { n: "REAL MADRID", col: "#FEBE10", alias: ["real madrid", "real", "madrid", "rm", "merengues"] },
+    { n: "BARÇA", col: "#A50044", alias: ["barca", "barcelona", "barsa", "fcb", "culers"] },
     { n: "PSG", col: "#DA291C", alias: ["psg", "paris"] },
-    { n: "ARSENAL", col: "#EF0107", alias: ["arsenal"] }
+    { n: "ARSENAL", col: "#EF0107", alias: ["arsenal", "gunners"] },
+    { n: "MAN. UNITED", col: "#DA291C", alias: ["manchester united", "man united", "united", "manu"] },
+    { n: "MAN. CITY", col: "#6CABDD", alias: ["manchester city", "man city", "city"] },
+    { n: "LIVERPOOL", col: "#C8102E", alias: ["liverpool", "reds"] },
+    { n: "CHELSEA", col: "#034694", alias: ["chelsea"] },
+    { n: "BAYERN", col: "#DC052D", alias: ["bayern", "bayern munich", "bayern munchen"] },
+    { n: "JUVENTUS", col: "#FFFFFF", alias: ["juventus", "juve"] },
+    { n: "MILAN", col: "#FB090B", alias: ["milan", "ac milan"] },
+    { n: "INTER", col: "#0068A8", alias: ["inter", "inter de milan", "internazionale"] },
+    { n: "ATLÉTICO", col: "#CB3524", alias: ["atletico", "atletico de madrid", "atleti"] },
+    { n: "BOCA", col: "#FCD116", alias: ["boca", "boca juniors"] },
+    { n: "RIVER", col: "#E30613", alias: ["river", "river plate"] },
+    { n: "MILLONARIOS", col: "#0033A0", alias: ["millonarios", "millos"] },
+    { n: "NACIONAL", col: "#00A651", alias: ["nacional", "atletico nacional", "verdolaga"] },
+    { n: "AMÉRICA", col: "#E30613", alias: ["america", "america de cali"] },
+    { n: "JUNIOR", col: "#E30613", alias: ["junior", "tiburon"] },
+    { n: "SANTA FE", col: "#C8102E", alias: ["santa fe", "santafe"] },
+    // Selecciones
+    { n: "COLOMBIA", col: "#FCD116", alias: ["colombia", "col", "tricolor"] },
+    { n: "ARGENTINA", col: "#75AADB", alias: ["argentina", "arg", "albiceleste"] },
+    { n: "BRASIL", col: "#009C3B", alias: ["brasil", "brazil", "bra", "canarinha"] },
+    { n: "FRANCIA", col: "#0055A4", alias: ["francia", "france", "fra"] },
+    { n: "ALEMANIA", col: "#FFFFFF", alias: ["alemania", "germany", "ger"] },
+    { n: "ESPAÑA", col: "#C60B1E", alias: ["espana", "spain", "esp", "la roja"] },
+    { n: "INGLATERRA", col: "#FFFFFF", alias: ["inglaterra", "england", "ing"] },
+    { n: "ITALIA", col: "#0066B3", alias: ["italia", "italy", "ita", "azzurra"] },
+    { n: "HOLANDA", col: "#FF6600", alias: ["holanda", "paises bajos", "netherlands", "holland", "naranja mecanica"] },
+    { n: "PORTUGAL", col: "#DA291C", alias: ["portugal", "por"] },
+    { n: "URUGUAY", col: "#5CBFEB", alias: ["uruguay", "uru", "charrua"] },
+    { n: "MÉXICO", col: "#006847", alias: ["mexico", "mex", "tri"] },
+    { n: "CROACIA", col: "#E30613", alias: ["croacia", "croatia", "cro"] },
+    { n: "BÉLGICA", col: "#E30613", alias: ["belgica", "belgium", "bel"] }
   ];
+  // Las dos listas por defecto; se cambian en vivo con !clubes o !selecciones (o con ?lista= en la URL).
+  var LISTAS = { clubes: ["REAL MADRID", "BARÇA", "PSG", "ARSENAL"], selecciones: ["COLOMBIA", "ARGENTINA", "BRASIL", "FRANCIA"] };
+  function delCatalogo(nombre) {
+    var k = norm(nombre);
+    for (var i = 0; i < CATALOGO.length; i++) { var c = CATALOGO[i]; if (norm(c.n) === k || c.alias.indexOf(k) >= 0) return c; }
+    return null;
+  }
+  var LISTA_URL = LISTAS[q.get("lista")] ? q.get("lista") : "clubes";
   var PALETA = ["#FFFFFF", "#8FC3FF", "#FCD116", "#FF2D2D"];
 
   // ================= Utilidades =================
@@ -205,7 +246,7 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
   var Batalla = (function () {
     var raiz = document.getElementById("batalla");
     var g = leer("adf-batalla");
-    var equipos = (g && g.equipos) || EQUIPOS_BASE.map(function (e) { return { n: e.n, col: e.col, alias: e.alias, p: 0 }; });
+    var equipos = (g && g.equipos) || armar(LISTAS[LISTA_URL]);
     var ganador = (g && g.ganador) || null;
     var votoDe = (g && g.votoDe) || {};          // usuario -> índice del equipo que eligió
     var ultimoVoto = {};                         // enfriamiento por usuario
@@ -274,16 +315,23 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
       equipos.forEach(function (e, i) { e.alias.forEach(function (a) { var k = t.indexOf(" " + a + " "); if (k >= 0 && k < pos) { pos = k; mejor = i; } }); });
       return mejor;
     }
-    function definirEquipos(lista) {
-      var nuevos = lista.split(",").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 4);
-      if (nuevos.length < 2) return;
-      equipos = nuevos.map(function (n, i) {
-        var visible = n.toUpperCase().slice(0, 18), base = norm(n);
-        var alias = [base].concat(base.split(" ").filter(function (w) { return w.length >= 4; }));
-        return { n: visible, col: PALETA[i % PALETA.length], alias: alias, p: 0 };
+    function armar(nombres) {
+      return nombres.slice(0, 4).map(function (n, i) {
+        var c = delCatalogo(n);
+        if (c) return { n: c.n, col: c.col, alias: c.alias.slice(), p: 0 };
+        var base = norm(n);                       // fuera del catálogo: el nombre y sus palabras largas cuentan
+        return { n: n.toUpperCase().slice(0, 18), col: PALETA[i % PALETA.length], alias: [base].concat(base.split(" ").filter(function (w) { return w.length >= 4; })), p: 0 };
       });
-      ganador = null; votoDe = {}; construirEquipos(); construirCinta(); pintarEquipos(); pintarGano(); mostrar("cinta"); guardarTodo();
     }
+    function aplicar(nuevos) {
+      equipos = nuevos; ganador = null; votoDe = {}; restoLikes = {}; ultimoVoto = {};
+      construirEquipos(); construirCinta(); pintarEquipos(); pintarGano(); mostrar("cinta"); guardarTodo();
+    }
+    function definirEquipos(lista) {
+      var nombres = lista.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      if (nombres.length >= 2) aplicar(armar(nombres));
+    }
+    function usarLista(clave) { if (LISTAS[clave]) aplicar(armar(LISTAS[clave])); }
     // Alterna: con votos muestra las barras, y cada 75 s recuerda la consigna por 12 s.
     setInterval(function () {
       if (ganador) { mostrar("gano"); return; }
@@ -308,7 +356,7 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
         restoLikes[u.id] = (restoLikes[u.id] || 0) + n;
         var pts = Math.floor(restoLikes[u.id] / 10); if (pts > 0) { restoLikes[u.id] -= pts * 10; sumar(i, Math.min(pts, 3)); }
       },
-      reset: reset, definirEquipos: definirEquipos
+      reset: reset, definirEquipos: definirEquipos, usarLista: usarLista
     };
   })();
 
@@ -436,6 +484,8 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
     var t = texto.trim();
     if (/^!reset\b/i.test(t)) { Batalla.reset(); return true; }
     if (/^!top\s+reset\b/i.test(t)) { Top3.reset(); Golazo.reset(); return true; }
+    if (/^!clubes\b/i.test(t)) { Batalla.usarLista("clubes"); return true; }
+    if (/^!selecciones\b/i.test(t)) { Batalla.usarLista("selecciones"); return true; }
     var m = t.match(/^!equipos\s+(.{3,120})$/i); if (m) { Batalla.definirEquipos(m[1]); return true; }
     return false;
   }
@@ -475,7 +525,7 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
   Top3.pintar();
   if (DEMO) {
     var gente = [["demo_jugador_1", "Jugador Uno El Pibe"], ["demo_jugador_2", "La Fiera"], ["demo_jugador_3", "Juancho Demo"], ["demo_jugador_4", "Dani"], ["demo_jugador_5", "Pipe"]];   // datos falsos
-    var frases = ["vamos real", "barça!!", "psg psg", "arsenal de una", "hola desde medellín", "real madrid"];
+    var frases = ["vamos real", "barça!!", "psg psg", "arsenal de una", "hola desde medellín", "real madrid", "colombia!!", "vamos argentina", "brasil de una", "francia"];   // clubes y selecciones, para probar las dos listas
     var paso = 0;
     setInterval(function () {
       var g = gente[Math.floor(Math.random() * gente.length)], u = { uniqueId: g[0], nickname: g[1] };
