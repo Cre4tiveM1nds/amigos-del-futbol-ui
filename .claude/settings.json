@@ -1,0 +1,16 @@
+{
+  "extraKnownMarketplaces": {
+    "cre4tivem1nds": {
+      "source": {
+        "source": "github",
+        "repo": "Cre4tiveM1nds/playbook"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "iniciar-proyecto@cre4tivem1nds": true,
+    "crear-repo@cre4tivem1nds": true,
+    "fondo-interactivo@cre4tivem1nds": true,
+    "retro@cre4tivem1nds": true
+  }
+}
