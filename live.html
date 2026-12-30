@@ -77,6 +77,27 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
 @keyframes subeCor { 0% { transform: translate(0,0) scale(.6); opacity: 0; } 15% { opacity: 1; }
                      100% { transform: translate(var(--dx), -300px) scale(1.1); opacity: 0; } }
 
+
+/* ---------- Golazo por likes (sobre el juego) ---------- */
+#golazo { left: 0; top: 305px; width: 1080px; height: 810px; overflow: hidden; pointer-events: none; }
+#golazo .escena { position: absolute; inset: 0; opacity: 0; }
+.arco { position: absolute; left: 600px; top: 120px; width: 400px; height: 250px; transform: skewX(-12deg); }
+.arco .red { position: absolute; inset: 10px 10px 0 10px; opacity: .85;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.55) 0 2px, transparent 2px 22px),
+              repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 2px, transparent 2px 22px), rgba(0,31,92,.55); }
+.arco .palo { position: absolute; background: #FFFFFF; box-shadow: 0 0 8px rgba(255,255,255,.8); }
+.arco .p1 { left: 0; top: 0; width: 12px; height: 100%; } .arco .p2 { right: 0; top: 0; width: 12px; height: 100%; } .arco .trav { left: 0; top: 0; width: 100%; height: 12px; }
+.balon { position: absolute; left: 0; top: 0; width: 130px; height: 130px; border-radius: 50%; border: 6px solid var(--amarillo); background: var(--azul);
+  box-sizing: border-box; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 64px; box-shadow: 0 0 24px rgba(252,209,22,.8); }
+.balon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.estela { position: absolute; left: 0; top: 0; width: 520px; height: 46px; border-radius: 23px; transform-origin: 100% 50%;
+  background: linear-gradient(90deg, transparent, rgba(143,195,255,.35) 40%, rgba(252,209,22,.9)); filter: blur(2px); }
+.textoGol { position: absolute; left: 0; right: 0; top: 400px; text-align: center; transform: skewX(-12deg); line-height: .95; }
+.textoGol .g { font-size: 150px; color: var(--amarillo); -webkit-text-stroke: 6px var(--noche); paint-order: stroke fill; text-shadow: 0 8px 0 rgba(0,0,0,.45); }
+.textoGol .u { font-size: 64px; margin-top: 6px; -webkit-text-stroke: 4px var(--noche); paint-order: stroke fill; }
+.textoGol .l { font-size: 44px; color: var(--celeste); margin-top: 6px; -webkit-text-stroke: 3px var(--noche); paint-order: stroke fill; }
+.conf { position: absolute; width: 14px; height: 24px; border-radius: 3px; }
+
 #estado { position: absolute; right: 8px; bottom: 6px; font: 18px monospace; color: var(--celeste); background: rgba(0,0,0,.6); padding: 2px 6px; display: none; }
 .debug #estado { display: block; }
 </style>
@@ -86,13 +107,15 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
 <div id="bienvenida" class="mod"></div>
 <div id="batalla" class="mod"></div>
 <div id="top3" class="mod"></div>
+<div id="golazo" class="mod"></div>
 <div id="estado">…</div>
 <script>
 (function () {
   "use strict";
   // ================= Configuración =================
   var q = new URLSearchParams(location.search);
-  var MODULOS = (q.get("modulos") || "top3,batalla,bienvenida,tribuna").split(",");
+  var MODULOS = (q.get("modulos") || "top3,batalla,bienvenida,tribuna,golazo").split(",");
+  var CADA = Math.max(10, Math.min(100000, parseInt(q.get("cada") || "300", 10) || 300));   // likes por persona para el golazo
   var PUERTO = /^\d{2,5}$/.test(q.get("puerto") || "") ? q.get("puerto") : "21213";
   var HOST = (q.get("host") || "cj.soccer7").toLowerCase();      // solo esta cuenta puede usar los comandos
   var DEMO = q.get("demo") === "1";
@@ -338,12 +361,81 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
     };
   })();
 
+
+  // ================= Módulo: Golazo por likes =================
+  // Cada vez que una persona junta CADA likes (igual que la acción de TikFinity), su foto entra al arco como balón.
+  var Golazo = (function () {
+    var raiz = document.getElementById("golazo");
+    var cuenta = leer("adf-golazo") || {}, cola = [], ocupado = false;
+    var COLORES = ["#FCD116", "#FFFFFF", "#8FC3FF", "#0033A0"];
+    function escena(u, hito) {
+      var e = el("div", "escena");
+      var arco = el("div", "arco"); arco.appendChild(el("div", "red")); arco.appendChild(el("div", "palo p1"));
+      arco.appendChild(el("div", "palo p2")); arco.appendChild(el("div", "palo trav"));
+      var est = el("div", "estela");
+      var b = el("div", "balon", (Array.from(u.nombre || u.id)[0] || "?").toUpperCase());
+      var f = fotoSegura(u.foto);
+      if (f) { var im = el("img"); im.alt = ""; im.src = f; im.addEventListener("error", function () { this.remove(); }); b.appendChild(im); }
+      var tx = el("div", "textoGol");
+      tx.appendChild(el("div", "g", "¡GOLAZO!"));
+      tx.appendChild(el("div", "u", "@" + u.id.toUpperCase()));
+      tx.appendChild(el("div", "l", abreviar(hito) + " LIKES ❤"));
+      e.appendChild(arco); e.appendChild(est); e.appendChild(b); e.appendChild(tx);
+      return { e: e, arco: arco, est: est, b: b, tx: tx };
+    }
+    function confeti(e) {
+      for (var i = 0; i < 36; i++) {
+        var c = el("div", "conf"); c.style.background = COLORES[i % COLORES.length];
+        c.style.left = (560 + Math.random() * 460) + "px"; c.style.top = "260px"; e.appendChild(c);
+        var dx = Math.random() * 700 - 420, dy = 150 + Math.random() * 450, r = Math.random() * 720 - 360;
+        c.animate([{ transform: "translate(0,0) rotate(0)", opacity: 1 }, { transform: "translate(" + dx + "px," + dy + "px) rotate(" + r + "deg)", opacity: 0 }],
+                  { duration: 1600 + Math.random() * 800, easing: "cubic-bezier(.2,.7,.4,1)", fill: "forwards" });
+      }
+    }
+    function siguiente() {
+      if (!cola.length) { ocupado = false; return; }
+      ocupado = true;
+      var it = cola.shift(), s = escena(it.u, it.hito);
+      raiz.appendChild(s.e);
+      // Entra la escena, el balón sale de abajo-izquierda y entra al arco arriba-derecha (la estela de la marca).
+      s.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: "forwards" });
+      var ini = [40, 640], fin = [760, 180], ang = Math.atan2(fin[1] - ini[1], fin[0] - ini[0]) * 180 / Math.PI;
+      s.b.animate([{ transform: "translate(" + ini[0] + "px," + ini[1] + "px) rotate(0) scale(1)" },
+                   { transform: "translate(" + fin[0] + "px," + fin[1] + "px) rotate(720deg) scale(.8)" }],
+                  { duration: 700, delay: 150, easing: "cubic-bezier(.3,.1,.5,1)", fill: "both" });
+      s.est.animate([{ opacity: 0, transform: "translate(" + (ini[0] - 455) + "px," + (ini[1] + 42) + "px) rotate(" + ang + "deg) scaleX(.2)" },
+                     { opacity: 1, offset: .3 },
+                     { opacity: 0, transform: "translate(" + (fin[0] - 455) + "px," + (fin[1] + 42) + "px) rotate(" + ang + "deg) scaleX(1)" }],
+                    { duration: 800, delay: 150, easing: "ease-out", fill: "both" });
+      s.arco.animate([{ transform: "skewX(-12deg) scale(1)" }, { transform: "skewX(-12deg) scale(1.06, 1.1)" }, { transform: "skewX(-12deg) scale(1)" }],
+                     { duration: 500, delay: 820, easing: "ease-out" });
+      setTimeout(function () { confeti(s.e); }, 850);
+      s.tx.animate([{ transform: "skewX(-12deg) scale(.3)", opacity: 0 }, { transform: "skewX(-12deg) scale(1.12)", opacity: 1, offset: .6 }, { transform: "skewX(-12deg) scale(1)", opacity: 1 }],
+                   { duration: 500, delay: 850, easing: "ease-out", fill: "both" });
+      s.e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, delay: 4000, fill: "forwards" });
+      setTimeout(function () { s.e.remove(); siguiente(); }, 4500);
+    }
+    var pend = false;
+    function programarGuardar() { if (!pend) { pend = true; setTimeout(function () { pend = false; guardar("adf-golazo", cuenta); }, 1000); } }
+    return {
+      like: function (u, n) {
+        var antes = cuenta[u.id] || 0, ahora = antes + n; cuenta[u.id] = ahora; programarGuardar();
+        if (Math.floor(ahora / CADA) > Math.floor(antes / CADA)) {
+          cola.push({ u: u, hito: Math.floor(ahora / CADA) * CADA });
+          if (cola.length > 3) cola.splice(0, cola.length - 3);
+          if (!ocupado) siguiente();
+        }
+      },
+      reset: function () { cuenta = {}; guardar("adf-golazo", cuenta); }
+    };
+  })();
+
   // ================= Eventos =================
   function comando(u, texto) {
     if (u.id.toLowerCase() !== HOST) return false;
     var t = texto.trim();
     if (/^!reset\b/i.test(t)) { Batalla.reset(); return true; }
-    if (/^!top\s+reset\b/i.test(t)) { Top3.reset(); return true; }
+    if (/^!top\s+reset\b/i.test(t)) { Top3.reset(); Golazo.reset(); return true; }
     var m = t.match(/^!equipos\s+(.{3,120})$/i); if (m) { Batalla.definirEquipos(m[1]); return true; }
     return false;
   }
@@ -356,6 +448,7 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
       if (activo("top3")) Top3.like(u, n);
       if (activo("batalla")) Batalla.like(u, n);
       if (activo("tribuna")) Tribuna.like(n);
+      if (activo("golazo")) Golazo.like(u, n);
       if (activo("bienvenida")) Bienvenida.saludar(u);
     } else if (m.event === "chat") {
       var texto = typeof m.data.comment === "string" ? m.data.comment.slice(0, 300) : "";
