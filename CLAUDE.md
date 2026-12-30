@@ -1,4 +1,4 @@
-# CLAUDE.md · <Proyecto>
+# CLAUDE.md · Amigos del Fútbol · overlays del live
 
 Contexto permanente para Claude Code. Léelo antes de escribir código.
 
@@ -8,20 +8,18 @@ Contexto permanente para Claude Code. Léelo antes de escribir código.
 
 Si esa importación no se cargó, lee `CONVENCIONES.md` del repo `playbook` antes de empezar. Los issues se crean con `crear-repo.sh issue` en el repo de issues del proyecto. Nunca fusiones un PR: lo aprueba y fusiona una persona.
 
-Si el stack de este repo tiene lecciones en `playbook/lecciones/`, impórtalas aquí con una línea `@../../playbook/lecciones/<tecnología>.md`; si no tiene, borra este párrafo.
-
 ## Fuentes de verdad (en este orden)
-1. <prototipo o diseño aprobado>
-2. <especificación técnica>
-3. <pendientes: datos sin confirmar. Nunca inventarlos; dejar placeholder>
+1. La marca y las piezas del canal en `amigos-del-futbol-content` (`brand/`).
+2. El `README.md` de este repo: páginas, tamaño de la fuente en LIVE Studio y parámetros.
+3. Datos sin confirmar: nunca inventarlos; dejar placeholder.
 
 ## Cómo se construye
-- Antes de tocar la estructura, lee `docs/ARCHITECTURE.md`. Cada decisión técnica nueva va en `docs/DECISIONS.md` en el mismo PR.
-- <stack y reglas técnicas propias del proyecto>
+- Páginas HTML estáticas, sin dependencias ni build: GitHub Pages las sirve desde `master` (raíz). El repo es **público**: nada de secretos, identificadores de cuenta ni nombres reales en el modo demo.
+- Los datos del live llegan solo de TikFinity local (`ws://localhost:21213/`). Lo que viene del live se inserta con `textContent`; fotos solo de dominios de TikTok; CSP en cada página.
+- Fuentes embebidas con su licencia en el repo (p. ej. `OFL-Anton.txt`).
 
 ## Antes de dar algo por terminado
-- Pruebas unitarias, build y e2e en verde.
-- <criterios de calidad: accesibilidad, rendimiento, responsive…>
+- Probar cada página con `?demo=1` y `?debug=1` en el tamaño de su fuente, y con TikFinity abierto antes de un live.
 
 ## Flujo de trabajo
 - Una rama por fase (`feat/fase-N`) y un PR pequeño hacia la rama principal. La rama principal siempre estable.
