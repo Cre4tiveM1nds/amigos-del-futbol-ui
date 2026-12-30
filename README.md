@@ -21,3 +21,6 @@ Parámetros: `?debug=1` (estado de la conexión), `?demo=1` (datos falsos para p
 
 ## Convenciones
 Proyecto `amigos-del-futbol` · capa `ui`. Convenciones de la organización: repo `playbook`, archivo `CONVENCIONES.md`. Los issues del proyecto van en `amigos-del-futbol-content`.
+
+## Fuente
+`top3.html` lleva embebida la tipografía **Anton** (Copyright 2020 The Anton Project Authors), con licencia SIL Open Font License 1.1: ver `OFL-Anton.txt`.
