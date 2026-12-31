@@ -37,24 +37,28 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
 
 /* ---------- Batalla (panel EL CHAT ELIGE: x 50, y 1263, 870×76) ---------- */
 #batalla { left: 50px; top: 1263px; width: 870px; height: 76px; overflow: hidden; }
-#batalla .vista { position: absolute; inset: 0; transition: transform .5s ease, opacity .5s ease; }
-#batalla .oculta { opacity: 0; transform: translateY(30px); }
+#batalla .vista { position: absolute; left: 0; right: 0; top: 0; height: 50px; transition: transform .5s ease, opacity .5s ease; }
+#batalla .oculta { opacity: 0; transform: translateY(20px); }
+#batalla .pie { position: absolute; left: 26px; right: 22px; bottom: 0; height: 24px; display: flex; align-items: center; gap: 12px; }
+#batalla .reloj { flex: none; font-size: 22px; color: var(--amarillo); min-width: 64px; text-align: right; }
+#batalla .reloj.apuro { animation: late 1s ease-in-out infinite; }
+#batalla .pista { position: relative; flex: 1; height: 100%; }
 .equipos { display: flex; gap: 10px; align-items: center; padding: 0 22px 0 26px; box-sizing: border-box; height: 100%; }
-.eq { position: relative; flex: 1; height: 58px; border-radius: 6px; background: rgba(0, 18, 60, .85); border: 2px solid rgba(143,195,255,.45);
+.eq { position: relative; flex: 1; height: 42px; border-radius: 6px; background: rgba(0, 18, 60, .85); border: 2px solid rgba(143,195,255,.45);
       transform: skewX(-12deg); overflow: hidden; transition: border-color .3s, box-shadow .3s; }
 .eq .relleno { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width .5s ease; opacity: .38; }
 .eq .franja { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; }
-.eq .n { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 26px; white-space: nowrap; }
-.eq .c { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 28px; color: var(--amarillo); }
+.eq .n { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 22px; white-space: nowrap; }
+.eq .c { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 24px; color: var(--amarillo); }
 .eq.lider { border-color: var(--amarillo); box-shadow: 0 0 14px rgba(252,209,22,.6); }
 .eq.golpe { animation: golpe .35s ease-out; }
 @keyframes golpe { 0% { filter: brightness(1.8); } 100% { filter: none; } }
 .cinta { position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center;
          -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.cinta .tira { display: flex; white-space: nowrap; font-size: 40px; animation: corre linear infinite; }
+.cinta .tira { display: flex; white-space: nowrap; font-size: 21px; animation: corre linear infinite; }
 .cinta .tira span { padding-right: 70px; }
 @keyframes corre { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-.gano { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 42px; animation: late 1s ease-in-out infinite; }
+.gano { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 34px; animation: late 1s ease-in-out infinite; }
 .gano b { color: var(--amarillo); font-weight: normal; margin: 0 .3em; }
 @keyframes late { 50% { transform: skewX(-12deg) scale(1.04); } }
 
@@ -121,6 +125,9 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
   var DEMO = q.get("demo") === "1";
   var DEBUG = q.get("debug") === "1";
   var META = Math.max(5, Math.min(500, parseInt(q.get("meta") || "25", 10) || 25));
+  // Ronda de la batalla en minutos (?ronda=10; admite decimales para probar). Corre desde el primer voto;
+  // al acabar gana el que va primero y, si hay empate, se juega 1 minuto de prórroga.
+  var RONDA_MS = Math.round(Math.max(0.25, Math.min(60, parseFloat(q.get("ronda")) || 10)) * 60000), PRORROGA_MS = 60000;
   var REINICIO_MS = 3 * 60 * 60 * 1000;      // 3 h sin actividad = live nuevo
   if (DEBUG) document.body.classList.add("debug");
   var est = document.getElementById("estado");
@@ -248,13 +255,18 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
     var g = leer("adf-batalla");
     var equipos = (g && g.equipos) || armar(LISTAS[LISTA_URL]);
     var ganador = (g && g.ganador) || null;
+    var finRonda = (g && g.finRonda) || null;      // hora en que acaba la ronda; null = aún sin votos
+    var porTiempo = !!(g && g.porTiempo);          // el ganador salió por tiempo y no por meta
     var votoDe = (g && g.votoDe) || {};          // usuario -> índice del equipo que eligió
     var ultimoVoto = {};                         // enfriamiento por usuario
     var restoLikes = {};                         // likes acumulados que aún no suman punto
-    var ultimaActividad = Date.now(), vista = "cinta", desdeCambio = Date.now();
+    var ultimaActividad = Date.now(), vista = null, desdeCambio = Date.now();
 
-    var vEquipos = el("div", "vista"), vCinta = el("div", "vista"), vGano = el("div", "vista");
-    raiz.appendChild(vEquipos); raiz.appendChild(vCinta); raiz.appendChild(vGano);
+    // Arriba se turnan los equipos y el cartel del ganador; abajo la cinta con la consigna y el saludo queda siempre.
+    var vEquipos = el("div", "vista"), vGano = el("div", "vista");
+    var pie = el("div", "pie"), vReloj = el("div", "reloj sesgo sombra"), vCinta = el("div", "pista");
+    pie.appendChild(vReloj); pie.appendChild(vCinta);
+    raiz.appendChild(vEquipos); raiz.appendChild(vGano); raiz.appendChild(pie);
 
     function construirCinta() {
       vCinta.textContent = "";
@@ -264,7 +276,7 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
                     ["CADA COMENTARIO SUMA", " Y TUS TAPS EMPUJAN A TU EQUIPO"], ["¿TÚ LE GANAS A ESTE EQUIPO?", " COMENTA Y TE RETO"]];
       for (var k = 0; k < 2; k++) frases.forEach(function (f) { var s = el("span"); s.appendChild(el("b", null, f[0])); s.appendChild(document.createTextNode(f[1] + "   ⚽")); tira.appendChild(s); });
       c.appendChild(tira); vCinta.appendChild(c);
-      requestAnimationFrame(function () { tira.style.animationDuration = Math.max(20, tira.scrollWidth / 2 / 110) + "s"; });
+      requestAnimationFrame(function () { tira.style.animationDuration = Math.max(20, tira.scrollWidth / 2 / 70) + "s"; });
     }
     function construirEquipos() {
       vEquipos.textContent = "";
@@ -277,7 +289,7 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
         d.appendChild(rel); d.appendChild(fr); d.appendChild(n); d.appendChild(c); cont.appendChild(d);
       });
       vEquipos.appendChild(cont);
-      requestAnimationFrame(function () { vEquipos.querySelectorAll(".n").forEach(function (n) { n.style.right = "40px"; n.style.overflow = "hidden"; encajar(n, 26, 20); }); });
+      requestAnimationFrame(function () { vEquipos.querySelectorAll(".n").forEach(function (n) { n.style.right = "40px"; n.style.overflow = "hidden"; encajar(n, 22, 16); }); });
     }
     function pintarEquipos(golpe) {
       var max = Math.max.apply(null, equipos.map(function (e) { return e.p; }));
@@ -293,23 +305,45 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
       vGano.textContent = "";
       if (!ganador) return;
       var t = el("div", "gano sesgo sombra"); t.appendChild(document.createTextNode("¡GANÓ")); t.appendChild(el("b", null, ganador));
-      t.appendChild(document.createTextNode("· EL CHAT ELIGIÓ")); vGano.appendChild(t);
+      t.appendChild(document.createTextNode(porTiempo ? "· POR VOTOS" : "· EL CHAT ELIGIÓ")); vGano.appendChild(t);
     }
     function mostrar(v) {
       if (v === vista) return; vista = v; desdeCambio = Date.now();
-      [["equipos", vEquipos], ["cinta", vCinta], ["gano", vGano]].forEach(function (p) { p[1].classList.toggle("oculta", p[0] !== v); });
+      [["equipos", vEquipos], ["gano", vGano]].forEach(function (p) { p[1].classList.toggle("oculta", p[0] !== v); });
     }
     function total() { return equipos.reduce(function (s, e) { return s + e.p; }, 0); }
-    function guardarTodo() { guardar("adf-batalla", { equipos: equipos, ganador: ganador, votoDe: votoDe }); }
+    function guardarTodo() { guardar("adf-batalla", { equipos: equipos, ganador: ganador, votoDe: votoDe, finRonda: finRonda, porTiempo: porTiempo }); }
+    function declarar(i, tiempo) {
+      ganador = equipos[i].n; porTiempo = tiempo; finRonda = null;
+      pintarGano(); mostrar("gano"); pintarReloj(); setTimeout(reiniciarSiGano, 5 * 60 * 1000);
+    }
+    function lideres() {
+      var max = Math.max.apply(null, equipos.map(function (e) { return e.p; }));
+      return equipos.map(function (e, i) { return e.p === max ? i : -1; }).filter(function (i) { return i >= 0; });
+    }
+    function cerrarRonda() {          // se acabó el tiempo: gana el primero; con empate, 1 minuto más
+      if (ganador || !finRonda || Date.now() < finRonda) return;
+      var l = lideres();
+      if (total() > 0 && l.length === 1) { declarar(l[0], true); guardarTodo(); }
+      else { finRonda = Date.now() + PRORROGA_MS; prorroga = true; guardarTodo(); }
+    }
+    var prorroga = false;
+    function pintarReloj() {
+      if (ganador) { vReloj.textContent = "⏱ FIN"; vReloj.classList.remove("apuro"); return; }
+      var ms = finRonda ? Math.max(0, finRonda - Date.now()) : RONDA_MS, sgs = Math.ceil(ms / 1000);
+      vReloj.textContent = (prorroga ? "+" : "⏱ ") + Math.floor(sgs / 60) + ":" + ("0" + (sgs % 60)).slice(-2);
+      vReloj.classList.toggle("apuro", !!finRonda && ms <= 30000);
+    }
     function sumar(i, pts) {
       if (ganador) return;
       equipos[i].p += pts; ultimaActividad = Date.now();
-      if (equipos[i].p >= META) { equipos[i].p = META; ganador = equipos[i].n; pintarGano(); mostrar("gano"); setTimeout(reiniciarSiGano, 5 * 60 * 1000); }
+      if (!finRonda) finRonda = Date.now() + RONDA_MS;   // la ronda arranca con el primer voto
+      if (equipos[i].p >= META) { equipos[i].p = META; declarar(i, false); }
       else mostrar("equipos");
       pintarEquipos(i); guardarTodo();
     }
     function reiniciarSiGano() { if (ganador) reset(); }
-    function reset() { equipos.forEach(function (e) { e.p = 0; }); ganador = null; votoDe = {}; restoLikes = {}; pintarEquipos(); pintarGano(); mostrar("cinta"); guardarTodo(); }
+    function reset() { equipos.forEach(function (e) { e.p = 0; }); ganador = null; porTiempo = false; finRonda = null; prorroga = false; votoDe = {}; restoLikes = {}; pintarEquipos(); pintarGano(); pintarReloj(); mostrar("equipos"); guardarTodo(); }
     function buscarEquipo(texto) {
       var t = " " + norm(texto) + " ", mejor = -1, pos = Infinity;
       equipos.forEach(function (e, i) { e.alias.forEach(function (a) { var k = t.indexOf(" " + a + " "); if (k >= 0 && k < pos) { pos = k; mejor = i; } }); });
@@ -324,26 +358,20 @@ body { width: 1080px; height: 1920px; position: relative; font-family: "Anton", 
       });
     }
     function aplicar(nuevos) {
-      equipos = nuevos; ganador = null; votoDe = {}; restoLikes = {}; ultimoVoto = {};
-      construirEquipos(); construirCinta(); pintarEquipos(); pintarGano(); mostrar("cinta"); guardarTodo();
+      equipos = nuevos; ganador = null; porTiempo = false; finRonda = null; prorroga = false; votoDe = {}; restoLikes = {}; ultimoVoto = {};
+      construirEquipos(); construirCinta(); pintarEquipos(); pintarGano(); pintarReloj(); mostrar("equipos"); guardarTodo();
     }
     function definirEquipos(lista) {
       var nombres = lista.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
       if (nombres.length >= 2) aplicar(armar(nombres));
     }
     function usarLista(clave) { if (LISTAS[clave]) aplicar(armar(LISTAS[clave])); }
-    // Alterna: con votos muestra las barras, y cada 75 s recuerda la consigna por 12 s.
-    setInterval(function () {
-      if (ganador) { mostrar("gano"); return; }
-      var t = Date.now();
-      if (total() === 0) { mostrar("cinta"); return; }
-      if (vista === "equipos" && t - desdeCambio > 75000) mostrar("cinta");
-      else if (vista === "cinta" && t - desdeCambio > 12000) mostrar("equipos");
-    }, 1000);
+    // Cada segundo: el reloj de la ronda y, si se acabó, el cierre. La cinta de abajo no se oculta nunca.
+    setInterval(function () { cerrarRonda(); pintarReloj(); mostrar(ganador ? "gano" : "equipos"); }, 1000);
 
-    construirCinta(); construirEquipos(); pintarEquipos(); pintarGano();
-    vEquipos.classList.add("oculta"); vGano.classList.add("oculta"); vCinta.classList.add("oculta");
-    vista = null; mostrar(ganador ? "gano" : (total() ? "equipos" : "cinta"));
+    construirCinta(); construirEquipos(); pintarEquipos(); pintarGano(); pintarReloj();
+    vEquipos.classList.add("oculta"); vGano.classList.add("oculta");
+    mostrar(ganador ? "gano" : "equipos");
 
     return {
       comentario: function (u, texto) {
